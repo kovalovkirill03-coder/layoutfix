@@ -24,6 +24,11 @@ def make_backend():
 
 
 def main():
+    for st in (sys.stdout, sys.stderr):
+        try:
+            st.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
     if len(sys.argv) > 1 and sys.argv[1] == "test":
         sys.exit(1 if core.selftest(sys.argv[2:]) else 0)
 
