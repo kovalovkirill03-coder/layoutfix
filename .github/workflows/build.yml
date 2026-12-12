@@ -1,0 +1,65 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: layoutfix-windows.exe
+            extra: --noconsole
+          - os: macos-latest
+            name: layoutfix-macos
+            extra: ""
+          - os: ubuntu-latest
+            name: ""
+            extra: ""
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: deps
+        run: |
+          pip install pynput pyinstaller
+          if [ "$RUNNER_OS" = "Windows" ]; then pip install pystray pillow; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then pip install evdev; fi
+      - name: self-test
+        run: >
+          python layoutfix.py test us:ghbdtn=привет us:rfr=как "us:nt,z=тебя" us:ds=вы
+          ru:руддщ=hello ru:цщкдв=world us:hello= us:git= ru:привет= ru_mac:руддщ=hello
+      - name: import backend
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then python -c "import backend_windows as b; x=b.Backend(); print(x.layouts(), x.current())"; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then python -c "import backend_macos as b; x=b.Backend(); print(x.layouts(), x.current())"; fi
+          if [ "$RUNNER_OS" = "Linux" ]; then python -c "import backend_hyprland"; fi
+      - name: pyinstaller
+        if: matrix.name != ''
+        run: |
+          pyinstaller --onefile ${{ matrix.extra }} --name layoutfix --add-data "dicts:dicts" layoutfix.py
+          if [ "$RUNNER_OS" = "Windows" ]; then mv dist/layoutfix.exe "dist/${{ matrix.name }}"; else mv dist/layoutfix "dist/${{ matrix.name }}"; fi
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        if: matrix.name != ''
+        with:
+          name: ${{ matrix.name }}
+          path: dist/${{ matrix.name }}
+      - name: release
+        if: matrix.name != '' && startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/${{ matrix.name }}
